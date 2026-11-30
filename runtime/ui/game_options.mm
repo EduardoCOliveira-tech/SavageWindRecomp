@@ -1572,6 +1572,14 @@ void build_items(void) {
                        [](const Item &, int x) { return tr(k_button_layout[x]); },
                        [](const Item &) { return g_settings.button_layout; },
                        [](const Item &, int x) { g_settings.button_layout = x; }, BUTTON_LAYOUT_AUTO));
+    v.push_back(toggle(P_CONTROLS, "Swap A / B on Xbox & PlayStation",
+                       "Automatically swap confirm (South) and back (East) when an Xbox or PlayStation controller is detected.",
+                       [](const Item &) { return (int)g_settings.auto_swap_ab; },
+                       [](const Item &, int x) {
+                           g_settings.auto_swap_ab = x != 0;
+                           input_sync_pad_layout();
+                       },
+                       1));
 
     // Key bindings: one row per action (key | controller button), then the inputs no action covers. A waits for the
     // next press: a key or mouse button binds the keyboard side, a controller button the controller side
@@ -2359,10 +2367,10 @@ static const char *const k_f1_gameplay[] = {"Start at Continue", "Dialogue text 
                                             "Day/night cycle length", "Quick inventory sorting",
                                             "Quick inventory dropping", "Quick inventory replacement",
                                             "Show the map completion rate", "Discord Rich Presence", "Achievements"};
-static const char *const k_f1_controls[] = {"Button icons", "HUD button layout", "Prompts follow action bindings",
-                                            "Menus wrap around", "Right stick menu debounce", "Motion source", "Motion sensitivity",
-                                            "Vertical motion sensitivity", "Invert motion", "Lean to turn",
-                                            "Shrine keyboard gyro", "Shrine mouse drag"};
+static const char *const k_f1_controls[] = {"Button icons", "HUD button layout", "Swap A / B on Xbox & PlayStation",
+                                            "Prompts follow action bindings", "Menus wrap around", "Right stick menu debounce",
+                                            "Motion source", "Motion sensitivity", "Vertical motion sensitivity", "Invert motion",
+                                            "Lean to turn", "Shrine keyboard gyro", "Shrine mouse drag"};
 static const char *const k_f1_access[] = {"Colour vision", "Correction strength", "Dialogue text size"};
 // (the assists: every player's, so the Gameplay page and not Cheats, which is developer mode only)
 static const char *const k_f1_assists[] = {"God mode", "Health regeneration", "No fall damage", "Link health on screen",
@@ -2654,7 +2662,7 @@ extern "C" int rt_opt_reset(uint64_t row) {
     if (it->reset) it->reset(*it);
     else if (it->kind != KIND_BUTTON) it->set(*it, it->def);
     else if (it->action == A_BIND) bind_reset_slot(it->arg);
-    else if (it->action == A_RESET_BINDS) bind_reset(BIND_DEV_KEY), bind_reset(BIND_DEV_PAD), act_reset();
+    else if (it->action == A_RESET_BINDS) bind_reset(BIND_DEV_KEY), bind_reset(BIND_DEV_PAD), act_reset(), input_sync_pad_layout();
     settings_save();
     return 1;
 }
@@ -2745,6 +2753,7 @@ extern "C" int rt_opt_decide(uint64_t row) {
         bind_reset(BIND_DEV_KEY);
         bind_reset(BIND_DEV_PAD);
         act_reset();
+        input_sync_pad_layout();
         settings_save();
         mark_all_rows(rd64(row));
         return 2;

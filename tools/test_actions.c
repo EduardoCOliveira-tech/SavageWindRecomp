@@ -12,11 +12,13 @@
 #include "settings.h"
 
 GameSites g_site;  // (no game: the HUD prompt check finds no screens)
+Settings g_settings = {.auto_swap_ab = true};
+static int test_pad_fam;
 
 static uint64_t now;
 Uint64 SDL_GetTicks(void) { return now; }
 Uint64 SDL_GetTicksNS(void) { return now * 1000000ull; }
-int input_pad_family(void) { return 0; }
+int input_pad_family(void) { return test_pad_fam; }
 bool settings_steam_deck(void) { return false; }
 
 // Actions 2 / 3 / 5 / 9 read X / Y / A / B (the pad mask bits are sead's), the rest A
@@ -610,6 +612,166 @@ static void swap_ab_sets_the_xbox_convention(void) {
     bind_reset(BIND_DEV_PAD);
 }
 
+static void auto_swap_ab_reconciled_with_actions(void) {
+    const int south = SDL_GAMEPAD_BUTTON_SOUTH, east = SDL_GAMEPAD_BUTTON_EAST;
+    bind_reset(BIND_DEV_PAD);
+    bind_swap_ab();
+    bind_swap_ab();  // idempotent twice
+    assert(bind_ab_swapped());
+    assert(g_bind_pad[BIND_A] == south && g_bind_pad[BIND_B] == east);
+    assert(g_act_pad[0] == south && g_act_pad[14] == east);
+
+    int serial_before = 0;
+    bind_last_result(NULL, NULL, NULL, &serial_before);
+    bind_restore_nintendo_ab();
+    assert(!bind_ab_swapped());
+    assert(g_bind_pad[BIND_A] == east && g_bind_pad[BIND_B] == south);
+    for (int id = 0; id < ACT_COUNT; id++) {
+        int sb = act_switch_button(id);
+        if (sb == BIND_A) assert(g_act_pad[id] == east);
+        else if (sb == BIND_B) assert(g_act_pad[id] == south);
+        else assert(g_act_pad[id] != south && g_act_pad[id] != east);
+    }
+    host(0, 0, 1u << south);  // Cancel (paraglider / wall release) returns to South (factory fallthrough)
+    poll_actions(true);
+    assert(act_is_default(14) && act_is_default(0));
+    assert(hold(14) == -1 && hold(0) == -1);
+    host(0, 0, 0);
+    poll_actions(true);
+
+    int serial_after_first = 0, serial_after_second = 0;
+    bind_last_result(NULL, NULL, NULL, &serial_after_first);
+    bind_restore_nintendo_ab();  // idempotent second call
+    bind_last_result(NULL, NULL, NULL, &serial_after_second);
+    assert(serial_after_first > serial_before && serial_after_second == serial_after_first);
+    assert(g_bind_pad[BIND_A] == east && g_bind_pad[BIND_B] == south);
+    assert(g_act_pad[0] == east && g_act_pad[14] == south);
+
+    // def_pad_for_slot / bind_is_default* / bind_reset_slot respect auto_swap_ab + Xbox/PS families + secondary slots
+    test_pad_fam = 1;  // Xbox
+    g_settings.auto_swap_ab = true;
+    bind_swap_ab();
+    assert(bind_is_default_slot(BIND_DEV_PAD, BIND_A));
+    assert(bind_is_default_slot(BIND_DEV_PAD, BIND_B));
+    assert(bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 0));
+    assert(bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+    assert(bind_is_default(BIND_DEV_PAD));
+
+    // Secondary binding on BIND_A makes it non-default; bind_reset_slot clears secondary and keeps Xbox layout
+    bind_set2(BIND_DEV_PAD, BIND_A, SDL_GAMEPAD_BUTTON_WEST);
+    assert(!bind_is_default_slot(BIND_DEV_PAD, BIND_A) && !bind_is_default(BIND_DEV_PAD));
+    bind_reset_slot(BIND_A);
+    assert(g_bind_pad[BIND_A] == south && g_bind_pad2[BIND_A] == -1 && bind_is_default_slot(BIND_DEV_PAD, BIND_A));
+
+    // Resetting BIND_A from Nintendo back to Xbox swaps clean without colliding with BIND_B
+    bind_restore_nintendo_ab();
+    assert(!bind_is_default_slot(BIND_DEV_PAD, BIND_A) && !bind_is_default(BIND_DEV_PAD));
+    bind_reset_slot(BIND_A);
+    assert(g_bind_pad[BIND_A] == south && g_bind_pad[BIND_B] == east);
+
+    // Resetting individual Cancel action on Xbox restores East (not South confirm)
+    act_set(BIND_DEV_PAD, 14, SDL_GAMEPAD_BUTTON_WEST);
+    assert(!bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+    bind_reset_slot(BIND_ACTION + 14);
+    assert(g_act_pad[14] == east);
+    assert(bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+
+    // PlayStation also follows auto_swap_ab; Steam Deck and Nintendo stay Nintendo by default
+    test_pad_fam = 2;
+    assert(bind_is_default_slot(BIND_DEV_PAD, BIND_A) && bind_is_default_slot(BIND_DEV_PAD, BIND_B));
+    test_pad_fam = 3;
+    assert(!bind_is_default_slot(BIND_DEV_PAD, BIND_A) && !bind_is_default(BIND_DEV_PAD));
+    test_pad_fam = 1;
+    g_settings.auto_swap_ab = false;
+    assert(!bind_is_default_slot(BIND_DEV_PAD, BIND_A) && !bind_is_default(BIND_DEV_PAD));
+    bind_restore_nintendo_ab();
+    assert(bind_is_default(BIND_DEV_PAD));
+
+    test_pad_fam = 0;
+    g_settings.auto_swap_ab = true;
+    bind_reset(BIND_DEV_PAD);
+}
+
+static void reset_action_slot_respects_auto_swap_ab(void) {
+    const int south = SDL_GAMEPAD_BUTTON_SOUTH, east = SDL_GAMEPAD_BUTTON_EAST;
+    const int west = SDL_GAMEPAD_BUTTON_WEST;
+
+    // Xbox with auto_swap_ab = true: per-action pad reset restores Xbox A/B convention and clears secondary bind
+    bind_reset(BIND_DEV_PAD);
+    bind_reset(BIND_DEV_KEY);
+    test_pad_fam = 1;
+    g_settings.auto_swap_ab = true;
+    bind_swap_ab();
+    assert(g_act_pad[0] == south && g_act_pad[14] == east);
+    assert(bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 0));
+    assert(bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+
+    act_set(BIND_DEV_PAD, 0, west);
+    act_set2(BIND_DEV_PAD, 0, SDL_GAMEPAD_BUTTON_NORTH);
+    assert(!bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 0));
+    bind_reset_action_slot(BIND_DEV_PAD, 0);
+    assert(g_act_pad[0] == south && g_act_pad2[0] == ACT_NONE);
+    assert(bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 0));
+
+    // Secondary-only action bind makes slot non-default; bind_reset_action_slot clears it cleanly
+    act_set2(BIND_DEV_PAD, 14, west);
+    assert(!bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+    bind_reset_action_slot(BIND_DEV_PAD, 14);
+    assert(g_act_pad[14] == east && g_act_pad2[14] == ACT_NONE);
+    assert(bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+
+    act_set(BIND_DEV_PAD, 14, west);
+    assert(!bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+    bind_reset_action_slot(BIND_DEV_PAD, 14);
+    assert(g_act_pad[14] == east);
+    assert(bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+
+    act_set(BIND_DEV_PAD, 14, ACT_NONE);
+    assert(!bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+    bind_reset_action_slot(BIND_DEV_PAD, 14);
+    assert(g_act_pad[14] == east);
+    assert(bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+
+    // Keyboard action reset restores keyboard factory default (and clears alt key) without affecting pad bindings
+    act_set(BIND_DEV_PAD, 14, west);
+    act_set(BIND_DEV_KEY, 14, SDL_SCANCODE_G);
+    act_set2(BIND_DEV_KEY, 14, SDL_SCANCODE_H);
+    assert(!bind_is_default_slot(BIND_DEV_KEY, BIND_ACTION + 14));
+    bind_reset_action_slot(BIND_DEV_KEY, 14);
+    assert(g_act_key[14] == SDL_SCANCODE_LSHIFT && g_act_key2[14] == ACT_NONE);
+    assert(bind_is_default_slot(BIND_DEV_KEY, BIND_ACTION + 14));
+    assert(g_act_pad[14] == west);
+    bind_reset_action_slot(BIND_DEV_PAD, 14);
+    assert(g_act_pad[14] == east && bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+
+    // PlayStation with auto_swap_ab = true also restores East for Cancel
+    test_pad_fam = 2;
+    act_set(BIND_DEV_PAD, 14, south);
+    assert(!bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+    bind_reset_action_slot(BIND_DEV_PAD, 14);
+    assert(g_act_pad[14] == east && bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+
+    // Nintendo restores South for Cancel
+    test_pad_fam = 0;
+    act_set(BIND_DEV_PAD, 14, east);
+    assert(!bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+    bind_reset_action_slot(BIND_DEV_PAD, 14);
+    assert(g_act_pad[14] == south && bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+
+    // Xbox with auto_swap_ab = false restores South (Nintendo default) for Cancel
+    test_pad_fam = 1;
+    g_settings.auto_swap_ab = false;
+    act_set(BIND_DEV_PAD, 14, east);
+    assert(!bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+    bind_reset_action_slot(BIND_DEV_PAD, 14);
+    assert(g_act_pad[14] == south && bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + 14));
+
+    test_pad_fam = 0;
+    g_settings.auto_swap_ab = true;
+    bind_reset(BIND_DEV_PAD);
+    bind_reset(BIND_DEV_KEY);
+}
+
 static void guard_rebind_updates_hidden_lock_on(void) {
     // Rebinding action 13 ("Guard / lock on") to R2 (SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER / rtrigger)
     // must also make hidden action 29 (lock-on) follow R2 instead of staying on L2 (#1016).
@@ -862,6 +1024,8 @@ int main(void) {
     captures_allow_shared_action_inputs();
     host_pad_slots();
     swap_ab_sets_the_xbox_convention();
+    auto_swap_ab_reconciled_with_actions();
+    reset_action_slot_respects_auto_swap_ab();
     names_and_groups();
     a_conversation_answer_does_not_jump();
     guard_rebind_updates_hidden_lock_on();

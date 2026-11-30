@@ -78,6 +78,7 @@ extern "C" bool gamelib_damaged(const char *game_dir);
 #include "nvn/precompile.h"
 #endif
 void controls_bindings_draw(float scale);  // ui/controls_ui.mm
+void input_handle_event(const SDL_Event *e);  // hle/input.c
 void ui_window_init(void);
 SDL_Window *ui_window(void);
 #ifdef SW_METAL
@@ -1945,10 +1946,7 @@ static ImGuiKey launcher_pad_key(Uint8 b) {
 }
 
 static void launcher_pad_open_all(void) {
-    int n = 0;
-    SDL_JoystickID *ids = SDL_GetGamepads(&n);
-    for (int i = 0; ids && i < n; i++) SDL_OpenGamepad(ids[i]);
-    SDL_free(ids);
+    input_open_startup_pad();
 }
 
 // true when the event was a controller event (handled here)
@@ -1956,8 +1954,9 @@ static bool launcher_pad_event(const SDL_Event &e) {
     ImGuiIO &io = ImGui::GetIO();
     switch (e.type) {
     case SDL_EVENT_GAMEPAD_ADDED:
-        SDL_OpenGamepad(e.gdevice.which);
-        io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    case SDL_EVENT_GAMEPAD_REMOVED:
+        input_handle_event(&e);
+        if (e.type == SDL_EVENT_GAMEPAD_ADDED) io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
         return true;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN: case SDL_EVENT_GAMEPAD_BUTTON_UP: {
         // a release goes to the key its press went to ("Swap A and B" pressed with A swaps the mapping in between)
@@ -2507,6 +2506,8 @@ extern "C" void launcher_run(const char *root, int mode) {
         while (SDL_PollEvent(&e)) {
             if (page == SETTINGS && bind_capture_event(&e)) continue;  // (waiting for a new binding: controls_ui.mm)
             if (!launcher_pad_event(e)) ImGui_ImplSDL3_ProcessEvent(&e);
+            if (page != SETTINGS && (e.type == SDL_EVENT_GAMEPAD_ADDED || e.type == SDL_EVENT_GAMEPAD_REMOVED))
+                g_pad_ab_swapped = bind_ab_swapped();
             if (e.type == SDL_EVENT_QUIT) exit(0);
             if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) {
                 pthread_mutex_lock(&g_lock);

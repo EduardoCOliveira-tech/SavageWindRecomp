@@ -23,6 +23,7 @@ int main(int argc, char **argv) {
     settings_load();
     assert(g_settings.pc_cursor == (atoi(argv[2]) != 0));
     assert(g_settings.rumble == (atoi(argv[3]) != 0));
+    assert(g_settings.auto_swap_ab == (atoi(argv[3]) != 0));
     assert(g_settings.sparse_heap == atoi(argv[4]));
     assert(g_settings.tex_lod_bias == atoi(argv[5]));
     assert(g_settings.audio_output == atoi(argv[4]));
@@ -46,6 +47,7 @@ int main(int argc, char **argv) {
         assert(at72 == at60 + 1 && at90 == at72 + 1);
     }
     g_settings.rumble = !g_settings.rumble;
+    g_settings.auto_swap_ab = !g_settings.auto_swap_ab;
     // UI changes must remain possible even when startup debug overrides were supplied.
     g_settings.pc_cursor = !g_settings.pc_cursor;
     g_settings.sparse_heap = (g_settings.sparse_heap + 1) % SPARSE_HEAP_COUNT;
@@ -69,13 +71,13 @@ int main(int argc, char **argv) {
     graphics_preset_apply(GPRESET_HIGH);
     assert(g_settings.grass && g_settings.lens_flare && graphics_preset_current() == GPRESET_HIGH);
     assert(g_settings.ambient_occlusion && g_settings.light_shafts && g_settings.local_lights && g_settings.tone_mapper);
-    // Savage: fixed high LOD, the window's size; Savage RT: the same with every ray-traced row at its most
+    // Savage: fixed high LOD off (#1311), the window's size; Savage RT: the same with every ray-traced row at its most
     graphics_preset_apply(GPRESET_SAVAGE);
-    assert(g_settings.fixed_lod && g_settings.render_scale == RSCALE_100 && !g_settings.rt);
+    assert(!g_settings.fixed_lod && g_settings.render_scale == RSCALE_100 && !g_settings.rt);
     assert(graphics_preset_current() == GPRESET_SAVAGE);
     graphics_preset_apply(GPRESET_SAVAGE_RT);
     assert(g_settings.rt && g_settings.rt_opaque && g_settings.rt_indirect && g_settings.rt_offscreen &&
-           g_settings.rt_samples == 3 && g_settings.rt_resolution == 1 && g_settings.rt_distance == 2 && g_settings.fixed_lod);
+           g_settings.rt_samples == 3 && g_settings.rt_resolution == 1 && g_settings.rt_distance == 2 && !g_settings.fixed_lod);
     assert(graphics_preset_current() == GPRESET_SAVAGE_RT);
     graphics_preset_apply(GPRESET_CONSOLE_RT);
     assert(g_settings.rt && !g_settings.rt_opaque && !g_settings.rt_indirect && g_settings.rt_samples == 0 &&
