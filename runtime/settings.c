@@ -99,6 +99,7 @@ Settings g_settings = {
     .hdr_clip_nits = 0,    // (legacy: the final cap is hdr_peak_nits)
     .fov = 100,
     .hud_size = 100,
+    .transparent_guides = false,
     .text_size = 100,
     .menu_speed = 100,
     .menu_text_size = 100,
@@ -663,6 +664,7 @@ void settings_load(void) {
         }
         else if (!strcmp(key, "field_of_view")) g_settings.fov = atoi(val);  // (percent)
         else if (!strcmp(key, "hud_size")) g_settings.hud_size = atoi(val);  // (percent)
+        else if (!strcmp(key, "transparent_guides")) g_settings.transparent_guides = atoi(val) != 0;
         else if (!strcmp(key, "text_size")) g_settings.text_size = atoi(val);  // (percent)
         else if (!strcmp(key, "dynamic_hud")) g_settings.dynamic_hud = atoi(val) != 0;
         else if (!strcmp(key, "hud_hide_hearts")) g_settings.hud_hide_hearts = atoi(val) != 0;
@@ -1038,6 +1040,7 @@ bool settings_save_to(const char *path) {
     }
     fprintf(f, "field_of_view = %d\n", g_settings.fov);
     fprintf(f, "hud_size = %d\n", g_settings.hud_size);
+    fprintf(f, "transparent_guides = %d\n", g_settings.transparent_guides ? 1 : 0);
     fprintf(f, "text_size = %d\n", g_settings.text_size);
     fprintf(f, "dynamic_hud = %d\n", g_settings.dynamic_hud ? 1 : 0);
     fprintf(f, "hud_hide_hearts = %d\n", g_settings.hud_hide_hearts ? 1 : 0);
