@@ -914,6 +914,15 @@ test-bloom-scale: $(B)/test_bloom_scale
 
 .PHONY: test-bloom-scale
 
+$(B)/test_vdyn_policy: tests/test_vdyn_policy.c runtime/nvn/vulkan/vdyn_policy.h
+	@mkdir -p $(B)
+	$(CC) -O1 -Wall -Wextra -Werror -Iruntime -o $@ $<
+
+test-vdyn-policy: $(B)/test_vdyn_policy
+	$(B)/test_vdyn_policy
+
+.PHONY: test-vdyn-policy
+
 # Both patched glide sites call one helper (runtime/hle/framepace.c): compile its exact source with the synthetic
 # fixtures of tests/test_glide_both.c. Run once per option state: the helper caches the option on first call.
 $(B)/glide_both_helper.c: runtime/hle/framepace.c
