@@ -8,8 +8,10 @@
 #include "input_bind.h"
 bool input_pad_id_sensor_only(SDL_JoystickID id) { (void)id; return false; }  // (runtime/hle/input.c)
 bool input_toggle_sprint_action(bool held) { return held; }  // (runtime/hle/input.c)
+#include "settings.h"
 
 GameSites g_site;  // (no game: the HUD prompt check finds no screens)
+Settings g_settings;
 static uint64_t now;
 Uint64 SDL_GetTicks(void) { return now; }
 int input_pad_family(void) { return 1; }

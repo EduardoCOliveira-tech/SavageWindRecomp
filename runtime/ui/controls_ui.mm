@@ -120,7 +120,10 @@ static void action_cell(int dev, int id, int fam, int cap_dev, int cap_slot, int
     }
     ImGui::PopStyleColor(pushed);
     if (ImGui::BeginPopupContextItem()) {
-        if (ImGui::MenuItem(tr("Use default"), NULL, false, host != ACT_FOLLOW)) { act_set(dev, id, ACT_FOLLOW); settings_save(); }
+        if (ImGui::MenuItem(tr("Use default"), NULL, false, !bind_is_default_slot(dev, slot))) {
+            bind_reset_action_slot(dev, id);
+            settings_save();
+        }
         if (ImGui::MenuItem(tr("Unbind"), NULL, false, host != ACT_NONE)) { act_set(dev, id, ACT_NONE); settings_save(); }
         ImGui::EndPopup();
     }
@@ -251,7 +254,16 @@ extern "C" void controls_bindings_draw(float scale) {
     if (msg[0]) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(UI_ACCENT_LIGHT), "%s", msg);
 
     bool all_default = true;
-    for (int a = 0; a < ACT_COUNT; a++) all_default &= act_is_default(a);
+    for (int a = 0; a < ACT_COUNT; a++)
+        all_default &= bind_is_default_slot(BIND_DEV_PAD, BIND_ACTION + a) && bind_is_default_slot(BIND_DEV_KEY, BIND_ACTION + a);
+    ImGui::BeginDisabled(all_default);
+    if (ImGui::Button(tr("Reset actions to defaults"))) {
+        bind_capture_cancel();
+        act_reset();
+        if (g_settings.auto_swap_ab) input_sync_pad_layout();
+        settings_save();
+    }
+    ImGui::EndDisabled();
     static int mode = -1;
     if (mode < 0) mode = all_default ? 0 : 1;
 
@@ -314,7 +326,14 @@ extern "C" void controls_bindings_draw(float scale) {
 
     ImGui::Spacing();
     ImGui::BeginDisabled(bind_is_default(BIND_DEV_PAD));
-    if (ImGui::Button(tr("Reset controller to defaults"))) { bind_capture_cancel(); bind_reset(BIND_DEV_PAD); }
+    if (ImGui::Button(tr("Reset controller to defaults"))) {
+        bind_capture_cancel();
+        bind_reset(BIND_DEV_PAD);
+        input_sync_pad_layout();
+        bind_last_result(&rdev, &rslot, &rother, &seen_serial);
+        snprintf(msg, sizeof msg, "%s", tr("Controller bindings reset to the defaults."));
+        settings_save();
+    }
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(bind_is_default(BIND_DEV_KEY));

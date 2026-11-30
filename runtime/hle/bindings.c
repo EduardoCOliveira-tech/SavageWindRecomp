@@ -188,6 +188,7 @@ int bind_label_family(void) {
 
 static void result(int kind, int dev, int slot, int other);
 static int act_default(int dev, int id);
+static int act_pad_default_for_layout(int id);
 static void act_refresh(void);
 static void act_reset_following_guard(int dev);
 
@@ -211,18 +212,44 @@ void bind_reset(int dev) {
     result(5, dev, -1, -1);
 }
 
+static int def_pad_for_slot(int slot) {
+    if (slot < 0 || slot >= BIND_KEY_COUNT) return -1;
+    if (g_settings.auto_swap_ab) {
+        int fam = input_pad_family();
+        if (fam == 1 || fam == 2) {
+            if (slot == BIND_A) return SDL_GAMEPAD_BUTTON_SOUTH;
+            if (slot == BIND_B) return SDL_GAMEPAD_BUTTON_EAST;
+        }
+    }
+    return k_def_pad[slot];
+}
+
+void bind_reset_action_slot(int dev, int id) {
+    if (id < 0 || id >= ACT_COUNT) return;
+    if (dev == BIND_DEV_PAD) act_set(BIND_DEV_PAD, id, act_pad_default_for_layout(id));
+    else act_set(dev, id, ACT_FOLLOW);
+    act_set2(dev, id, ACT_NONE);
+}
+
 void bind_reset_slot(int slot) {
     if (bind_slot_is_action(slot)) {
-        act_set(BIND_DEV_PAD, slot - BIND_ACTION, ACT_FOLLOW);
-        act_set(BIND_DEV_KEY, slot - BIND_ACTION, ACT_FOLLOW);
-        act_set2(BIND_DEV_PAD, slot - BIND_ACTION, ACT_NONE);
-        act_set2(BIND_DEV_KEY, slot - BIND_ACTION, ACT_NONE);
+        int id = slot - BIND_ACTION;
+        bind_reset_action_slot(BIND_DEV_PAD, id);
+        bind_reset_action_slot(BIND_DEV_KEY, id);
         return;
     }
     if (slot < 0 || slot >= BIND_KEY_COUNT) return;
     g_bind_key[slot] = k_def_key[slot];
     g_bind_key2[slot] = 0;
-    if (bind_pad_slot(slot)) g_bind_pad[slot] = k_def_pad[slot];
+    if (bind_pad_slot(slot)) {
+        int want = def_pad_for_slot(slot);
+        if ((slot == BIND_A || slot == BIND_B) && g_bind_pad[slot == BIND_A ? BIND_B : BIND_A] == want) {
+            g_bind_pad[BIND_A] = (int16_t)def_pad_for_slot(BIND_A);
+            g_bind_pad[BIND_B] = (int16_t)def_pad_for_slot(BIND_B);
+        } else {
+            g_bind_pad[slot] = (int16_t)want;
+        }
+    }
     g_bind_pad2[slot] = -1;
     act_refresh();
 }
@@ -256,6 +283,33 @@ void bind_swap_ab(void) {
     result(6, BIND_DEV_PAD, -1, -1);
 }
 
+// Undo bind_swap_ab() back to Nintendo (A on East, B on South) and realign A / B actions (Cancel on South).
+void bind_restore_nintendo_ab(void) {
+    const int south = SDL_GAMEPAD_BUTTON_SOUTH, east = SDL_GAMEPAD_BUTTON_EAST;
+    int a = g_bind_pad[BIND_A], b = g_bind_pad[BIND_B];
+    if (a < 0 || b < 0 || a == b) return;
+    bool changed = false;
+    if (a == south && b == east) {
+        g_bind_pad[BIND_A] = east, g_bind_pad[BIND_B] = south;
+        for (int id = 0; id < ACT_COUNT; id++) {
+            if (g_act_pad[id] == south) act_set(BIND_DEV_PAD, id, east);
+            else if (g_act_pad[id] == east) act_set(BIND_DEV_PAD, id, south);
+        }
+        a = g_bind_pad[BIND_A], b = g_bind_pad[BIND_B];
+        changed = true;
+    }
+    if (a == east && b == south)
+        for (int id = 0; id < ACT_COUNT; id++) {
+            int sb = act_switch_button(id);
+            if (sb == BIND_A && g_act_pad[id] == south) { act_set(BIND_DEV_PAD, id, east); changed = true; }
+            else if (sb == BIND_B && g_act_pad[id] == east) { act_set(BIND_DEV_PAD, id, south); changed = true; }
+        }
+    if (changed) {
+        LOG("[input] controller: confirm and back in the Nintendo convention (A on %s, B on %s)\n", k_pad_ini[a], k_pad_ini[b]);
+        result(6, BIND_DEV_PAD, -1, -1);
+    }
+}
+
 bool bind_ab_swapped(void) {
     return g_bind_pad[BIND_A] == SDL_GAMEPAD_BUTTON_SOUTH && g_bind_pad[BIND_B] == SDL_GAMEPAD_BUTTON_EAST;
 }
@@ -264,8 +318,8 @@ bool bind_is_default(int dev) {
     for (int id = 0; id < ACT_COUNT; id++)
         if (!bind_is_default_slot(dev, BIND_ACTION + id)) return false;
     if (dev == BIND_DEV_PAD) {
-        if (memcmp(g_bind_pad, k_def_pad, sizeof g_bind_pad)) return false;
-        for (int i = 0; i < BIND_KEY_COUNT; i++) if (g_bind_pad2[i] != -1) return false;
+        for (int s = 0; s < BIND_KEY_COUNT; s++)
+            if (g_bind_pad[s] != def_pad_for_slot(s) || g_bind_pad2[s] != -1) return false;
         return true;
     }
     if (memcmp(g_bind_key, k_def_key, sizeof g_bind_key)) return false;
@@ -276,11 +330,13 @@ bool bind_is_default(int dev) {
 bool bind_is_default_slot(int dev, int slot) {
     if (bind_slot_is_action(slot)) {
         int id = slot - BIND_ACTION;
-        return act_default(dev, id) == (dev == BIND_DEV_PAD ? g_act_pad[id] : g_act_key[id]) &&
+        if (id < 0 || id >= ACT_COUNT) return true;
+        int want = dev == BIND_DEV_PAD ? act_pad_default_for_layout(id) : act_default(BIND_DEV_KEY, id);
+        return (dev == BIND_DEV_PAD ? g_act_pad[id] : g_act_key[id]) == want &&
                (dev == BIND_DEV_PAD ? g_act_pad2[id] : g_act_key2[id]) == ACT_NONE;
     }
     if (slot < 0 || slot >= BIND_KEY_COUNT) return true;
-    return dev == BIND_DEV_PAD ? (g_bind_pad[slot] == k_def_pad[slot] && g_bind_pad2[slot] == -1) :
+    return dev == BIND_DEV_PAD ? (g_bind_pad[slot] == def_pad_for_slot(slot) && g_bind_pad2[slot] == -1) :
                                  (g_bind_key[slot] == k_def_key[slot] && g_bind_key2[slot] == 0);
 }
 
@@ -575,6 +631,11 @@ static int act_default(int dev, int id) {
     int b = mask_button(k_masks_190[id]);
     if (b < 0) return ACT_NONE;
     return dev == BIND_DEV_PAD ? k_def_pad[b] : k_def_key[b];
+}
+
+static int act_pad_default_for_layout(int id) {
+    int b = mask_button(k_masks_190[id]);
+    return b < 0 ? ACT_NONE : def_pad_for_slot(b);
 }
 
 bool act_is_default(int id) {
