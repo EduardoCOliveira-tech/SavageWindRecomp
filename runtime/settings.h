@@ -240,6 +240,7 @@ typedef struct {
     int fov;             // field of view in play, percent of the game's own (FOV_CHOICES)
     bool handheld_setup; // a PC handheld's own settings were taken once (settings_load)
     int hud_size;        // the HUD's size in play, percent of the game's own (HUD_SIZE_CHOICES, runtime/nvn/hud_scale.h)
+    bool transparent_guides; // Gameplay > Transparent control guides: hides dark background plates behind HUD control guides (from the next start)
     bool dynamic_hud;    // hide the HUD while exploring; show it for 5 s when Link takes damage (vulkan/exec.c)
     bool hud_hide_hearts;     // selectively hide HUD elements (ui_layout.c)
     bool hud_hide_stamina;

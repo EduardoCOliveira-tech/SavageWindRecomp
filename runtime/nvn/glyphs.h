@@ -1,6 +1,7 @@
 // Button icons for the device in use (runtime/nvn/glyphs.c): the game's button glyph font sheet, redrawn.
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 // The texture at addr (format: NVN format, w x h texels) is a button glyph sheet: lin holds its texels as uploaded
@@ -37,6 +38,15 @@ void glyphs_hud_positions_built(const int pos[4]);
 // True when glyphs_hud_positions differs from the layout the HUD has this boot (bindings or HUD button layout changed
 // since): the diamond moves at the next start. False before the HUD is built (the start screen).
 bool glyphs_hud_positions_stale(void);
+// Record the HUD diamond positions and transparent_guides setting patched at boot (runtime/services/fs.c).
+void glyphs_hud_note_boot(const int pos[4], bool transparent_guides);
+// True when a HUD boot-time layout change (West-crossing button swap or transparent_guides toggle) needs a restart.
+bool glyphs_hud_restart_needed(void);
+
+// Patches one PaDoCommand{A,B,X,Y}_00 FLYT layout (which 0..3) into out (room for n + 64 bytes):
+// replaces A/B/X/Y prompt letters with icon font glyphs, applies transparent_guides, and moves panes to pos[4].
+size_t glyphs_patch_hud_flyt(const uint8_t *b, size_t n, uint8_t *out, int which, const int pos[4],
+                             bool transparent_guides, int *panes);
 // The character the dim letter of Switch face button btn (0..3: A B X Y) in that diamond is written as
 // (runtime/services/fs.c): a cell of the icon font no prompt uses, drawn as the controller's button in that place, while
 // the prompts' own A B X Y follow the actions in play (Jump moved to A: "Jump" shows A, the diamond still shows Y).

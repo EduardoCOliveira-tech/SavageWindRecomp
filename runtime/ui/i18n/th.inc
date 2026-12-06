@@ -1769,3 +1769,7 @@ T("Custom cursor", "เคอร์เซอร์แบบกำหนดเอ
 T("Use Savage Wind's Sheikah arrow cursor instead of the system cursor.", "ใช้เคอร์เซอร์ลูกศรชีกาห์ของ Savage Wind แทนเคอร์เซอร์ของระบบ")
 T("Achievement rewards", "รางวัลความสำเร็จ")
 T("Some achievements give items, once for each playthrough.", "ความสำเร็จบางอย่างให้ไอเทม ครั้งเดียวต่อการเล่นหนึ่งรอบ")
+T("Transparent control guides", "คู่มือปุ่มควบคุมแบบโปร่งใส")
+T("Removes the dark background plate behind control guides and prompts, leaving only buttons and text. Applies after a restart.", "ลบแผ่นพื้นหลังสีเข้มด้านหลังคู่มือควบคุมและปุ่มคำสั่ง โดยคงเหลือเฉพาะปุ่มและข้อความ จะมีผลหลังจากเริ่มโปรแกรมใหม่")
+T("Starts the game again with these settings. Progress since your last save is lost.", "เริ่มเกมใหม่ด้วยการตั้งค่าเหล่านี้ ความคืบหน้าตั้งแต่การบันทึกครั้งล่าสุดจะหายไป")
+T("Starts the game again with these settings. Unsaved progress is lost.", "เริ่มเกมใหม่ด้วยการตั้งค่าเหล่านี้ ความคืบหน้าที่ยังไม่ได้บันทึกจะหายไป")

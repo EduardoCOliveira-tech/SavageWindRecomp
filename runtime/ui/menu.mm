@@ -923,7 +923,9 @@ static void rt_cost_note(void) {
                           "mid-range ones. If the game runs too slowly, turn it off here or pick a preset without RT."));
 }
 
-static void tab_display(void) {
+extern "C" void rt_request_reboot(int kind);  // runtime/main.c (RT_REBOOT_GAME = 1, RT_REBOOT_TITLE = 2)
+
+static void tab_display(bool in_game) {
     float scale = ImGui::GetFontSize() / 34;
     opt_begin("##video", scale);
     // The preset and the video memory estimate above the sections, which all start folded: the player picks a preset,
@@ -1406,6 +1408,13 @@ static void tab_display(void) {
                        "sharper on 1440p and 4K screens. It takes effect the next time you start the game. This is an "
                        "upscale made on your computer from the game's own art, not Nintendo's original art.", false))
             g_settings.sharper_menus = cur * 2;
+    }
+    opt_toggle("Transparent control guides", &g_settings.transparent_guides, false,
+               "Removes the dark background plate behind control guides and prompts, leaving only buttons and text. Applies after a restart.");
+    if (in_game && glyphs_hud_restart_needed() &&
+        opt_button("Restart now", "Starts the game again with these settings. Progress since your last save is lost.")) {
+        settings_save();
+        rt_request_reboot(1);
     }
     // Advanced (vulkan/exec.c: bloom's and the distance blur's draws; CMD_REPORT_COUNTER: dynamic resolution)
     {   // Ray tracing (vulkan/raytrace.c), as the game's Options screen's rows; a section of its own after Rendering's rows
@@ -2047,7 +2056,7 @@ static void tab_language(bool in_game) {
     int text = language_text_index();  // (of the languages the game files have: Thai from 1.9.0 on)
     if (opt_choice("Text", &text, tnames, language_text_count(), 0, d1, false)) g_settings.text_language = text;
     opt_choice("Voices", &g_settings.voice_language, vnames, g_nvoice_languages, 0, d2, false);
-    if (in_game && language_pending() &&
+    if (in_game && (language_pending() || glyphs_hud_restart_needed()) &&
         opt_action_button("Restart now", "", "Starts the game again with these languages. Progress since your last save is lost.",
                           OPT_BUTTON_PRIMARY)) {
         settings_save();
@@ -3216,7 +3225,7 @@ static UiFonts menu_ui_fonts(void) {
 static void page_body(int id, float scale, bool in_game) {
     g_page_in_game = in_game;
     switch (id) {
-    case 0: tab_display(); break;
+    case 0: tab_display(in_game); break;
     case 1: tab_audio(); break;
     case 2: tab_language(in_game); break;
     case 3: saves_tab_draw(); break;
